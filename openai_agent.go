@@ -20,11 +20,15 @@ func (a *openAIAgent) HandlePrompt(ctx context.Context, prompt string) (string, 
 		Input: responses.ResponseNewParamsInputUnion{OfString: openai.String(prompt)},
 	})
 	if err != nil {
-		var apiErr *openai.Error
-		if errors.As(err, &apiErr) {
-			return "", fmt.Errorf("create response: %s: %s: %w", apiErr.Code, apiErr.Message, err)
-		}
-		return "", fmt.Errorf("create response: %w", err)
+		return "", wrapAPIError("create response", err)
 	}
 	return resp.OutputText(), nil
+}
+
+func wrapAPIError(op string, err error) error {
+	var apiErr *openai.Error
+	if errors.As(err, &apiErr) {
+		return fmt.Errorf("%s: %s: %s: %w", op, apiErr.Code, apiErr.Message, err)
+	}
+	return fmt.Errorf("%s: %w", op, err)
 }
