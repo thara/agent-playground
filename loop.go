@@ -51,7 +51,13 @@ func runLoop(ctx context.Context, in io.Reader, out io.Writer, agent Agent) erro
 
 		resp, err := agent.HandlePrompt(ctx, prompt)
 		if err != nil {
-			return fmt.Errorf("handle prompt: %w", err)
+			// The agent failed because ctx was canceled (e.g. Ctrl+C while waiting for a reply).
+			// Treat it as a normal shutdown, the same as canceling while waiting for input.
+			if ctx.Err() != nil {
+				return nil
+			}
+			fmt.Fprintf(out, "error: %v\n", err)
+			continue
 		}
 		fmt.Fprintln(out, resp)
 	}
