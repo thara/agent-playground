@@ -29,6 +29,9 @@ func main() {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
+	if cause := context.Cause(ctx); cause != nil {
+		fmt.Fprintf(os.Stderr, "\nexiting: %v\n", cause)
+	}
 }
 
 func newAgentFromEnv() (Agent, error) {
