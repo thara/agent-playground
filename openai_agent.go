@@ -26,9 +26,14 @@ func (a *openAIAgent) HandlePrompt(ctx context.Context, prompt string) (string, 
 }
 
 func wrapAPIError(op string, err error) error {
+	prefix := op
 	var apiErr *openai.Error
 	if errors.As(err, &apiErr) {
-		return fmt.Errorf("%s: %s: %s: %w", op, apiErr.Code, apiErr.Message, err)
+		for _, detail := range []string{apiErr.Code, apiErr.Message} {
+			if detail != "" {
+				prefix += ": " + detail
+			}
+		}
 	}
-	return fmt.Errorf("%s: %w", op, err)
+	return fmt.Errorf("%s: %w", prefix, err)
 }
