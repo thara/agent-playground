@@ -15,20 +15,21 @@ type recordingAgent struct {
 	prompts []string
 }
 
-func (a *recordingAgent) HandlePrompt(ctx context.Context, prompt string) (string, error) {
-	a.prompts = append(a.prompts, prompt)
+func (a *recordingAgent) Respond(ctx context.Context, history []Message) (string, error) {
+	a.prompts = append(a.prompts, history[len(history)-1].Content)
 	return "", nil
 }
 
-type agentFunc func(ctx context.Context, prompt string) (string, error)
+type agentFunc func(ctx context.Context, history []Message) (string, error)
 
-func (f agentFunc) HandlePrompt(ctx context.Context, prompt string) (string, error) {
-	return f(ctx, prompt)
+func (f agentFunc) Respond(ctx context.Context, history []Message) (string, error) {
+	return f(ctx, history)
 }
 
 func TestRunLoop_ContinuesAfterAgentError(t *testing.T) {
 	var prompts []string
-	agent := agentFunc(func(ctx context.Context, prompt string) (string, error) {
+	agent := agentFunc(func(ctx context.Context, history []Message) (string, error) {
+		prompt := history[len(history)-1].Content
 		prompts = append(prompts, prompt)
 		if prompt == "bad" {
 			return "", errors.New("boom")
@@ -52,10 +53,39 @@ func TestRunLoop_ContinuesAfterAgentError(t *testing.T) {
 	}
 }
 
+func TestRunLoop_FailedPromptIsNotKeptInHistory(t *testing.T) {
+	var histories [][]Message
+	agent := agentFunc(func(ctx context.Context, history []Message) (string, error) {
+		histories = append(histories, slices.Clone(history))
+		if history[len(history)-1].Content == "bad" {
+			return "", errors.New("boom")
+		}
+		return "ok", nil
+	})
+
+	err := runLoop(t.Context(), strings.NewReader("bad\ngood\nagain\n"), io.Discard, agent)
+
+	if err != nil {
+		t.Fatalf("runLoop returned error: %v", err)
+	}
+	want := [][]Message{
+		{{Role: RoleUser, Content: "bad"}},
+		{{Role: RoleUser, Content: "good"}},
+		{
+			{Role: RoleUser, Content: "good"},
+			{Role: RoleAssistant, Content: "ok"},
+			{Role: RoleUser, Content: "again"},
+		},
+	}
+	if !slices.EqualFunc(histories, want, slices.Equal) {
+		t.Errorf("histories = %v, want %v", histories, want)
+	}
+}
+
 func TestRunLoop_ReturnsNilWhenCanceledWhileWaitingForAgent(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	agentStarted := make(chan struct{})
-	agent := agentFunc(func(ctx context.Context, prompt string) (string, error) {
+	agent := agentFunc(func(ctx context.Context, history []Message) (string, error) {
 		close(agentStarted)
 		<-ctx.Done()
 		return "", ctx.Err()

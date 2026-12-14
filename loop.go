@@ -27,6 +27,7 @@ func runLoop(ctx context.Context, in io.Reader, out io.Writer, agent Agent) erro
 		}
 	}()
 
+	var history []Message
 	for {
 		fmt.Fprint(out, ">> ")
 
@@ -49,7 +50,8 @@ func runLoop(ctx context.Context, in io.Reader, out io.Writer, agent Agent) erro
 			continue
 		}
 
-		resp, err := agent.HandlePrompt(ctx, prompt)
+		req := append(history, Message{Role: RoleUser, Content: prompt})
+		resp, err := agent.Respond(ctx, req)
 		if err != nil {
 			// The agent failed because ctx was canceled (e.g. Ctrl+C while waiting for a reply).
 			// Treat it as a normal shutdown, the same as canceling while waiting for input.
@@ -59,6 +61,7 @@ func runLoop(ctx context.Context, in io.Reader, out io.Writer, agent Agent) erro
 			fmt.Fprintf(out, "error: %v\n", err)
 			continue
 		}
+		history = append(req, Message{Role: RoleAssistant, Content: resp})
 		fmt.Fprintln(out, resp)
 	}
 }
